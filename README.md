@@ -27,10 +27,11 @@ glane serve --port 7670   # HTTP + MCP for agents
 
 Site: [javimosch.github.io/glane](https://javimosch.github.io/glane/) · Changelog: [site](https://javimosch.github.io/glane/changelog.html) · [CHANGELOG.md](CHANGELOG.md)
 
-Linux x86_64 binary:
+Linux x86_64 binary — statically linked, **no runtime dependencies and no glibc
+floor** (Alpine and `FROM scratch` included):
 
 ```sh
-curl -fsSL https://github.com/javimosch/glane/releases/latest/download/glane -o glane
+curl -fsSL https://github.com/javimosch/glane/releases/latest/download/glane-linux-x86_64 -o glane
 chmod +x glane
 ./glane init
 ./glane sync .
@@ -38,6 +39,11 @@ chmod +x glane
 ./glane context "explain the store layout" --budget 1500 --mode lexical
 ./glane guide --human
 ```
+
+> Releases before v0.7.1 shipped a **dynamically** linked binary here — libssl,
+> libcrypto and glibc 2.34+ — under a headline promising "one static binary". It
+> would not have started on Debian 11, Ubuntu 20.04, RHEL 8 or Alpine.
+> `./release.sh` now refuses to produce a binary that is not static.
 
 Or build from source (needs [machin](https://github.com/javimosch/machin)):
 
