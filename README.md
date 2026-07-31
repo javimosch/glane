@@ -13,6 +13,24 @@ glane context "how does sync handle deletions?" --budget 2000
 glane serve --port 7670   # HTTP + MCP for agents
 ```
 
+## Telemetry
+
+glane sends one anonymous usage event per invocation: version, os/arch, which
+verb ran, and whether it failed. **It never sends anything it indexed** — no
+file names, no paths, no chunks, no queries, no identity. `glane telemetry`
+prints the exact payload, built by the same code that sends it.
+
+```sh
+GLANE_TELEMETRY=0 glane search ...     # off, per invocation
+DO_NOT_TRACK=1 glane search ...        # honoured
+glane telemetry --telemetry-off        # off, persistently
+GLANE_TELEMETRY_URL=https://you/t      # or your own collector
+```
+
+CI is detected and defaults to off. It never blocks (a hung collector costs two
+seconds, once), never retries, never changes an exit code, never touches stdout.
+Contract: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
+
 ## Why glane
 
 | Pillar | What it means |

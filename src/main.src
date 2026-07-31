@@ -86,6 +86,24 @@ func main() {
     a := args()
     if len(a) < 2 { usage_fail("usage: glane <init|scan|chunk|extract|commit|sync|embed|search|query|context|eval|log|diff|forget|serve|status|bench|guide|help-json|version|feedback>") }
     cmd := a[1]
+    glane_dispatch(a, cmd)
+    // Telemetry fires HERE: after the verb finished and its result is on stdout,
+    // so it can never be why a command felt slow or why one failed.
+    tel_report(cmd, 0)
+}
+
+func glane_dispatch(a, cmd) {
+    if cmd == "telemetry" {
+        if tel_hasflag(a, "--telemetry-off") == 1 {
+            td, tok := tel_set(0)
+            println(td)
+            if tok == 0 { exit(90) }
+            return
+        }
+        if tel_hasflag(a, "--telemetry-on") == 1 { td, tok := tel_set(1)  println(td)  return }
+        println(tel_status_json())
+        return
+    }
     if cmd == "version" { cmd_version()  return }
     if cmd == "help-json" { cmd_help_json()  return }
     if cmd == "guide" {
@@ -318,3 +336,4 @@ func main() {
     }
     usage_fail("unknown command: " + cmd)
 }
+
