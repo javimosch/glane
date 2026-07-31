@@ -1,4 +1,8 @@
 #!/bin/sh
+
+# The build runs the binary to verify it (version/help/guide). That is not
+# usage: a build is automation. cli-telemetry-spec §2.2.1.
+export DO_NOT_TRACK=1
 # build glane: compose the modules -> one .mfl -> one native binary
 set -e
 cd "$(dirname "$0")"
