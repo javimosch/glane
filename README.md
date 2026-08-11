@@ -89,8 +89,20 @@ glane scan . | glane chunk | glane extract | glane commit
 | `serve` | sequential HTTP + `POST /mcp` |
 | `bench` | laptop-friendly self-benchmark (default 1000 docs, sequential) |
 | `guide` / `help-json` | embedded operator manual |
+| `update [--check|--force]` | sha256 content-hash update, candidate smoke test, atomic `.bak` swap |
 
 Full catalog: `glane help-json`. Machine manual: `glane guide`.
+
+## Self-update
+
+`glane update` fetches the public `version.json` manifest, compares `sha256[:12]`,
+verifies the full SHA-256 when present, runs the candidate's `glane version`, then
+atomically swaps it with a `.bak` rollback. `glane update --check` exits `0` when
+current and `5` when an update is available; `--force` repairs a matching install.
+The passive stderr nudge is hourly and can be disabled with `GLANE_NO_NUDGE=1`.
+For a self-hosted manifest, set `GLANE_VERSION_URL` and `GLANE_DIST` to the exact
+artifact served by its `download` URL; `/version.json` fails closed when `GLANE_DIST`
+is missing. Insecure HTTP is test-only via `GLANE_ALLOW_INSECURE_UPDATE=1`.
 
 ## HTTP + MCP
 

@@ -1,0 +1,209 @@
+// glane — cli-update-spec: content-hash self-update.
+
+func glane_self_path() (p) {
+    p = args()[0]
+    configured := env("GLANE_BIN")
+    if configured != "" && len(read_file_bytes(configured)) > 10000 { p = configured }
+    if contains(p, "/") == false {
+        qp, qok := shell_quote(p)
+        if qok {
+            code, out, _ := exec("command -v " + qp + " 2>/dev/null")
+            if code == 0 && trim(out) != "" { p = trim(out) }
+        }
+    }
+    qp2, qok2 := shell_quote(p)
+    if qok2 {
+        code2, out2, _ := exec("readlink -f " + qp2 + " 2>/dev/null")
+        if code2 == 0 && trim(out2) != "" { p = trim(out2) }
+    }
+}
+
+func glane_local_hash() (v) {
+    b := read_file_bytes(glane_self_path())
+    if len(b) == 0 { v = ""  return }
+    v = substr(to_hex(sha256_bytes(b)), 0, 12)
+}
+
+func glane_full_hash(path) (v) {
+    b := read_file_bytes(path)
+    if len(b) == 0 { v = ""  return }
+    v = to_hex(sha256_bytes(b))
+}
+
+func glane_hex_string(s, want) (ok) {
+    ok = false
+    if len(s) != want { return }
+    i := 0
+    while i < len(s) {
+        c := charat(to_lower(s), i)
+        if ((c >= "0" && c <= "9") || (c >= "a" && c <= "f")) == false { return }
+        i = i + 1
+    }
+    ok = true
+}
+
+func glane_version_url() (u) {
+    u = env("GLANE_VERSION_URL")
+    if u == "" { u = "https://github.com/javimosch/glane/releases/latest/download/version.json" }
+}
+
+func glane_update_url() (u) {
+    u = env("GLANE_UPDATE_URL")
+    if u == "" { u = "https://github.com/javimosch/glane/releases/latest/download/glane-linux-x86_64" }
+}
+
+func glane_url_allowed(u) (ok) {
+    ok = 0
+    if has_prefix(u, "https://") { ok = 1  return }
+    if env("GLANE_ALLOW_INSECURE_UPDATE") == "1" && has_prefix(u, "http://") { ok = 1 }
+}
+
+func glane_version_manifest() (res) {
+    dist := env("GLANE_DIST")
+    if dist == "" {
+        res = response("404 Not Found", "application/json", "{\"ok\":false,\"error\":\"GLANE_DIST is required for a served release manifest\"}")
+        return
+    }
+    full := glane_full_hash(dist)
+    if len(full) != 64 {
+        res = response("404 Not Found", "application/json", "{\"ok\":false,\"error\":\"artifact unavailable\"}")
+        return
+    }
+    dl := glane_update_url()
+    res = response("200 OK", "application/json", "{\"ok\":true,\"version\":\"" + substr(full, 0, 12) + "\",\"download\":" + json(dl) + ",\"sha256\":\"" + full + "\"}")
+}
+
+func glane_update_nudge_worker() {
+    glane_update_nudge()
+}
+
+func glane_update_nudge() {
+    if env("GLANE_NO_NUDGE") == "1" { return }
+    local := glane_local_hash()
+    if len(local) != 12 { return }
+    cache_dir := env("XDG_CACHE_HOME")
+    if cache_dir == "" { cache_dir = env("HOME") + "/.cache" }
+    stamp := cache_dir + "/glane-update-check"
+    last := parse_int(trim(read_file(stamp)))
+    if last > 0 && now() - last < 3600 { return }
+    qcache, cok := shell_quote(cache_dir)
+    if cok { _, _, _ := exec("mkdir -p " + qcache) }
+    write_file(stamp, str(now()))
+    if glane_url_allowed(glane_version_url()) == 0 { return }
+    qurl, uok := shell_quote(glane_version_url())
+    if uok == false { return }
+    code, out, _ := exec("curl -fsS -m 3 " + qurl)
+    if code != 0 { return }
+    rv, err := json_get(out, ".version")
+    if err == "" && glane_unq(rv) != "" && glane_unq(rv) != local {
+        progress("[update] a newer glane is available (" + local + " → " + glane_unq(rv) + "). Run: glane update")
+    }
+}
+
+func glane_unq(s) (out) {
+    out = s
+    if len(s) >= 2 && has_prefix(s, "\"") && has_suffix(s, "\"") { out = substr(s, 1, len(s) - 1) }
+}
+
+func cmd_update(a) {
+    check_only := false
+    force := false
+    i := 2
+    while i < len(a) {
+        if a[i] == "--check" { check_only = true  i = i + 1  continue }
+        if a[i] == "--force" { force = true  i = i + 1  continue }
+        usage_fail("usage: glane update [--check|--force]")
+    }
+    if check_only && force { usage_fail("update --check and --force are mutually exclusive") }
+
+    local := glane_local_hash()
+    if len(local) != 12 { fail(100, "GLANE_UPDATE", "cannot hash the running glane binary", true, []string{}) }
+    if glane_url_allowed(glane_version_url()) == 0 { fail(100, "GLANE_UPDATE", "GLANE_VERSION_URL must use HTTPS", true, []string{}) }
+    _, vok := shell_quote(glane_version_url())
+    if vok == false { fail(100, "GLANE_UPDATE", "invalid version URL", true, []string{}) }
+    status, body, herr := http_request("GET", glane_version_url(), []string{}, "")
+    if status != 200 || herr != "" { fail(100, "GLANE_UPDATE", "cannot reach version manifest", true, []string{"check GLANE_VERSION_URL"}) }
+    rv, re := json_get(body, ".version")
+    dv, de := json_get(body, ".download")
+    if re != "" || de != "" || glane_unq(rv) == "" || glane_unq(dv) == "" { fail(100, "GLANE_UPDATE", "invalid version manifest", true, []string{}) }
+    remote := glane_unq(rv)
+    download := glane_unq(dv)
+    if glane_hex_string(remote, 12) == false { fail(100, "GLANE_UPDATE", "manifest version must be 12 hexadecimal characters", true, []string{}) }
+    if glane_url_allowed(download) == 0 { fail(100, "GLANE_UPDATE", "manifest download must use HTTPS", true, []string{}) }
+    fs, _ := json_get(body, ".sha256")
+    advertised := glane_unq(fs)
+    if advertised != "" && glane_hex_string(advertised, 64) == false { fail(100, "GLANE_UPDATE", "manifest sha256 must be 64 hexadecimal characters", true, []string{}) }
+    if local == remote && force == false {
+        println("{\"ok\":true,\"version\":\"" + local + "\",\"up_to_date\":true,\"updated\":false}")
+        return
+    }
+    if check_only {
+        println("{\"ok\":true,\"local\":\"" + local + "\",\"remote\":\"" + remote + "\",\"up_to_date\":false,\"updated\":false}")
+        exit(5)
+    }
+
+    lock := env("GLANE_UPDATE_LOCK")
+    if lock == "" { lock = "/tmp/glane-update.lock" }
+    qlock, lok := shell_quote(lock)
+    if lok == false { fail(100, "GLANE_UPDATE", "invalid update lock path", true, []string{}) }
+    lock_code, _, _ := exec("mkdir " + qlock + " 2>/dev/null")
+    if lock_code != 0 {
+        stamp := parse_int(trim(read_file(lock + "/started")))
+        if stamp > 0 && now() - stamp > 3600 {
+            _, _, _ := exec("rm -rf " + qlock)
+            lock_code, _, _ = exec("mkdir " + qlock + " 2>/dev/null")
+        }
+    }
+    if lock_code != 0 { fail(100, "GLANE_UPDATE", "update already in progress", true, []string{"remove " + lock + " if stale"}) }
+    if write_file(lock + "/started", str(now())) < 0 {
+        _, _, _ := exec("rm -rf " + qlock)
+        fail(100, "GLANE_UPDATE", "cannot create update lock marker", true, []string{})
+    }
+    self := glane_self_path()
+    tmp := self + ".new"
+    bak := self + ".bak"
+    qself, selfok := shell_quote(self)
+    qtmp, tmpok := shell_quote(tmp)
+    qbak, bakok := shell_quote(bak)
+    qdownload, downloadok := shell_quote(download)
+    if selfok == false || tmpok == false || bakok == false || downloadok == false {
+        _, _, _ := exec("rm -rf " + qlock)
+        fail(100, "GLANE_UPDATE", "unsafe update path", true, []string{})
+    }
+    download_code, _, _ := exec("curl -fsSL -m 120 " + qdownload + " -o " + qtmp)
+    if download_code != 0 {
+        _, _, _ := exec("rm -f " + qtmp + "; rm -rf " + qlock)
+        fail(100, "GLANE_UPDATE", "download failed", true, []string{})
+    }
+    candidate := read_file_bytes(tmp)
+    if len(candidate) < 10000 {
+        _, _, _ := exec("rm -f " + qtmp + "; rm -rf " + qlock)
+        fail(100, "GLANE_UPDATE", "candidate artifact is too small", true, []string{})
+    }
+    full := to_hex(sha256_bytes(candidate))
+    if substr(full, 0, 12) != remote {
+        _, _, _ := exec("rm -f " + qtmp + "; rm -rf " + qlock)
+        fail(100, "GLANE_UPDATE", "sha256 mismatch; refusing to install", true, []string{})
+    }
+    if advertised != "" && full != advertised {
+        _, _, _ := exec("rm -f " + qtmp + "; rm -rf " + qlock)
+        fail(100, "GLANE_UPDATE", "full sha256 mismatch; refusing to install", true, []string{})
+    }
+    _, _, _ := exec("chmod +x " + qtmp)
+    smoke_code, smoke_out, _ := exec(qtmp + " version")
+    smoke_name, smoke_name_err := json_get(smoke_out, ".name")
+    smoke_version, smoke_version_err := json_get(smoke_out, ".version")
+    if smoke_code != 0 || smoke_name_err != "" || glane_unq(smoke_name) != "glane" || smoke_version_err != "" || glane_unq(smoke_version) == "" {
+        _, _, _ := exec("rm -f " + qtmp + "; rm -rf " + qlock)
+        fail(100, "GLANE_UPDATE", "candidate version smoke test failed", true, []string{})
+    }
+    swap_code, _, _ := exec("mv -f " + qself + " " + qbak + " && mv -f " + qtmp + " " + qself + " && chmod +x " + qself)
+    if swap_code != 0 {
+        restore_code, _, _ := exec("mv -f " + qbak + " " + qself + " 2>/dev/null")
+        _, _, _ := exec("rm -f " + qtmp + "; rm -rf " + qlock)
+        if restore_code != 0 { fail(100, "GLANE_UPDATE", "swap failed and rollback failed; restore " + bak, true, []string{}) }
+        fail(100, "GLANE_UPDATE", "swap failed; rollback restored the previous binary", true, []string{})
+    }
+    _, _, _ := exec("rm -rf " + qlock)
+    println("{\"ok\":true,\"updated\":true,\"from\":\"" + local + "\",\"to\":\"" + remote + "\",\"backup\":" + json(bak) + "}")
+}

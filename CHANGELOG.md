@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 — cli-update-spec self-update
+
+- `glane update [--check|--force]` with content-hash manifests, full SHA-256 verification,
+  candidate version smoke tests, atomic `.bak` swaps, rollback, stale-lock recovery, and
+  an hourly best-effort update nudge. Manifests and candidate identity are validated
+  strictly before download/swap; served manifests fail closed without `GLANE_DIST`.
+- `GET /version.json` and release-generated checksum/manifest assets.
+
+
 ## 0.7.0 — M6 RAG quality
 
 - Richer code extractors: `imports` / `calls` + `module` nodes (`code_xtract.src`)

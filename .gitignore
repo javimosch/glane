@@ -1,3 +1,5 @@
 glane
 *.mfl
 .glane/
+*.sha256
+version.json
