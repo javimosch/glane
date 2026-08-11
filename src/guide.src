@@ -26,7 +26,8 @@ func help_catalog() (s) {
         "{\"name\":\"guide\",\"usage\":\"glane guide [--human]\",\"summary\":\"embedded operator manual (JSON; --human for text)\"}," +
         "{\"name\":\"help-json\",\"usage\":\"glane help-json\",\"summary\":\"this machine-readable command catalog\"}," +
         "{\"name\":\"version\",\"usage\":\"glane version\",\"summary\":\"name + semver JSON\"}," +
-        "{\"name\":\"feedback\",\"usage\":\"glane feedback <text>\",\"summary\":\"append feedback to .glane/feedback.jsonl (never fails)\"}" +
+        "{\"name\":\"feedback\",\"usage\":\"glane feedback <text>\",\"summary\":\"append feedback to .glane/feedback.jsonl (never fails)\"}," +
+        "{\"name\":\"update\",\"usage\":\"glane update [--check|--force]\",\"summary\":\"content-hash self-update: verify, smoke-test, and atomically swap with .bak\"}" +
         "]"
 }
 
@@ -77,7 +78,8 @@ func cmd_guide(human) {
         "\"glane context 'how does sync work' --budget 2000\"," +
         "\"glane serve --port 7670\"," +
         "\"glane search 'error handling' --mode hybrid --limit 5\"," +
-        "\"glane bench --docs 1000\"" +
+        "\"glane bench --docs 1000\"," +
+        "\"glane update --check\"" +
         "]"
     println("{\"name\":\"glane\",\"version\":\"" + glane_version + "\"," +
         "\"tagline\":\"agent-first knowledge engine: self-hosted OSS, context packs + HTTP/MCP over a versioned graph\"," +
@@ -93,6 +95,7 @@ func cmd_guide(human) {
         "\"serve\":{\"default_port\":7670,\"model\":\"sequential single-actor\",\"http\":[\"GET /health\",\"GET /status\",\"POST /v1/search\",\"POST /v1/context\",\"POST /v1/query\"],\"mcp\":\"POST /mcp (initialize, tools/list, tools/call)\"}," +
         "\"ignore\":{\"file\":\".glaneignore\",\"rules\":[\"*.ext suffix\",\"dir/ prefix\",\"name exact|basename|prefix\",\"# comment\"],\"always_skipped\":[\".git\",\".glane\",\".claude\",\"node_modules\",\"vendor\",\"binary extensions\",\"NUL-sniffed files\"]}," +
         "\"commands\":" + help_catalog() + "," +
+        "\"update\":{\"manifest\":\"GET /version.json\",\"version\":\"sha256[:12] of the distributed binary\",\"verification\":\"full SHA-256 plus candidate glane version smoke test\",\"swap\":\"atomic rename with .bak rollback\",\"nudge\":\"best-effort hourly stderr notice; GLANE_NO_NUDGE=1 disables\"}," +
         "\"examples\":" + ex + "}")
 }
 

@@ -218,7 +218,11 @@ func glane_http(req) (res) {
     }
     if req.method == "GET" && req.path == "/guide" {
         // reuse JSON guide on the wire
-        res = gl_ok("{\"name\":\"glane\",\"version\":\"" + glane_version + "\",\"endpoints\":[\"GET /health\",\"GET /status\",\"POST /v1/search\",\"POST /v1/context\",\"POST /v1/query\",\"POST /mcp\"]}")
+        res = gl_ok("{\"name\":\"glane\",\"version\":\"" + glane_version + "\",\"endpoints\":[\"GET /health\",\"GET /status\",\"GET /version.json\",\"POST /v1/search\",\"POST /v1/context\",\"POST /v1/query\",\"POST /mcp\"]}")
+        return
+    }
+    if req.method == "GET" && req.path == "/version.json" {
+        res = glane_version_manifest()
         return
     }
     if req.method == "POST" && req.path == "/v1/search" {
